@@ -64,6 +64,26 @@
     return listings;
   }
 
+  function parseDescription(doc) {
+    const selector = '[data-testid="description"]';
+    let section = doc.querySelector(selector);
+    // DOMParser keeps declarative shadow roots in template.content.
+    if (!section) {
+      for (const template of doc.querySelectorAll("template[shadowrootmode], template[shadowroot]")) {
+        section = template.content.querySelector(selector);
+        if (section) break;
+      }
+    }
+
+    if (!section) return "";
+    const body = section.querySelector(".description-area, .whitespace-pre-wrap");
+    const paragraphs = (body || section).querySelectorAll("p");
+    if (paragraphs.length) {
+      return Array.from(paragraphs, p => p.textContent.trim()).join("\n").trim();
+    }
+    return body?.textContent.trim() || "";
+  }
+
   function getNextPageUrl(doc, currentUrl) {
     const nextLink = doc.querySelector('a[rel="next"]');
     if (!nextLink) return null;
@@ -487,7 +507,7 @@
 
         <div id="ts-footer">
           <span>${listings.length} listings, ${totalPages} page${totalPages === 1 ? "" : "s"}, tori.fi</span>
-          <span style="color:#333">Tori Listing Scraper</span>
+          <span id="ts-description-status" role="status" style="color:#ddd">Tori Listing Scraper v${chrome.runtime.getManifest().version}</span>
         </div>
 
         <div class="ts-toast" id="ts-toast"></div>
@@ -550,23 +570,23 @@
       try {
         for (const [i, listing] of listings.entries()) {
           if (!overlay.isConnected) return;
-          if (!listing.link || listing.description !== undefined) continue;
+          if (!listing.link || listing.description) continue;
 
           descriptionButton.textContent = `Loading ${i + 1}/${listings.length}…`;
           try {
-            const doc = await fetchDocument(listing.link);
-            const body = doc.querySelector('[data-testid="description"] .whitespace-pre-wrap');
-            const paragraphs = body?.querySelectorAll("p");
-            listing.description = paragraphs?.length
-              ? Array.from(paragraphs, p => p.textContent.trim()).join("\n").trim()
-              : body?.textContent.trim() || "";
+            listing.description = parseDescription(await fetchDocument(listing.link));
           } catch (error) {
             console.warn("Could not load description", listing.link, error);
-            listing.description = "";
           }
           await new Promise(resolve => setTimeout(resolve, 500));
         }
-        if (overlay.isConnected) await copyCsv(true);
+        if (!overlay.isConnected) return;
+        const found = listings.filter(l => l.description).length;
+        const status = overlay.querySelector("#ts-description-status");
+        status.textContent = `${found}/${listings.length} descriptions loaded`;
+        if (found < listings.length) status.textContent += " · Click again to retry missing ads";
+        if (found) await copyCsv(true);
+        else showToast("No descriptions found. Nothing copied.");
       } finally {
         descriptionButton.textContent = label;
         descriptionButton.disabled = false;

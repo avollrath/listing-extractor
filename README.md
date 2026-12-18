@@ -98,7 +98,8 @@ button in the bottom-left corner
 4. Export options:
 
 - **Copy CSV**
-- **Copy CSV + descriptions** adds a Description column. It loads each ad once per open overlay, so large exports can take several minutes. Keep the tab focused for copying. Closing the overlay stops the export. Unavailable descriptions stay blank.
+- **Copy CSV + descriptions** fetches each ad page and adds a Description column. Large exports can take several minutes. Keep the tab focused for copying. Closing the overlay stops the export.
+  The footer shows how many descriptions loaded. Click again to retry missing ads. Partial exports leave missing descriptions blank. If none load, the clipboard stays unchanged.
 - **Copy Text**
 
 ---

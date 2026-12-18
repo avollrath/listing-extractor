@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Tori Listing Scraper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Extract name, make, and price from Tori.fi search result pages.",
   "permissions": ["scripting", "activeTab", "storage"],
   "host_permissions": ["https://www.tori.fi/*"],
