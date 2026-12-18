@@ -433,6 +433,7 @@
           </div>
           <div id="ts-header-right">
             <button class="ts-btn" id="ts-copy-csv">Copy CSV</button>
+            <button class="ts-btn" id="ts-copy-descriptions">Copy CSV + descriptions</button>
             <button class="ts-btn" id="ts-copy-text">Copy Text</button>
             <button class="ts-btn-close" id="ts-close">✕</button>
           </div>
@@ -514,18 +515,62 @@
       });
     });
 
-    document.getElementById("ts-copy-csv").addEventListener("click", () => {
+    async function copyCsv(includeDescriptions) {
       const rows = [["#", "Name", "Make", "Price", "URL"]];
+      if (includeDescriptions) rows[0].push("Description");
 
+      let missing = 0;
       listings.forEach((l, i) => {
-        rows.push([i + 1, l.name, l.make, l.price, l.link]);
+        const row = [i + 1, l.name, l.make, l.price, l.link];
+        if (includeDescriptions) {
+          row.push(l.description || "");
+          if (!l.description) missing++;
+        }
+        rows.push(row);
       });
 
       const csv = rows
         .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
         .join("\n");
 
-      navigator.clipboard.writeText(csv).then(() => showToast("CSV copied!"));
+      try {
+        await navigator.clipboard.writeText(csv);
+        showToast(missing ? `CSV copied! ${missing} descriptions unavailable` : "CSV copied!");
+      } catch {
+        showToast("Copy failed. Focus this tab and retry.");
+      }
+    }
+
+    document.getElementById("ts-copy-csv").addEventListener("click", () => copyCsv(false));
+
+    const descriptionButton = document.getElementById("ts-copy-descriptions");
+    descriptionButton.addEventListener("click", async () => {
+      descriptionButton.disabled = true;
+      const label = descriptionButton.textContent;
+      try {
+        for (const [i, listing] of listings.entries()) {
+          if (!overlay.isConnected) return;
+          if (!listing.link || listing.description !== undefined) continue;
+
+          descriptionButton.textContent = `Loading ${i + 1}/${listings.length}…`;
+          try {
+            const doc = await fetchDocument(listing.link);
+            const body = doc.querySelector('[data-testid="description"] .whitespace-pre-wrap');
+            const paragraphs = body?.querySelectorAll("p");
+            listing.description = paragraphs?.length
+              ? Array.from(paragraphs, p => p.textContent.trim()).join("\n").trim()
+              : body?.textContent.trim() || "";
+          } catch (error) {
+            console.warn("Could not load description", listing.link, error);
+            listing.description = "";
+          }
+          await new Promise(resolve => setTimeout(resolve, 500));
+        }
+        if (overlay.isConnected) await copyCsv(true);
+      } finally {
+        descriptionButton.textContent = label;
+        descriptionButton.disabled = false;
+      }
     });
 
     document.getElementById("ts-copy-text").addEventListener("click", () => {
